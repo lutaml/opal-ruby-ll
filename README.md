@@ -1,5 +1,80 @@
 # ruby-ll
 
+> **This is the Opal-compatible fork of
+> [YorickPeterse/ruby-ll](https://github.com/YorickPeterse/ruby-ll), maintained
+> by [lutaml](https://github.com/lutaml) so that projects running under
+> [Opal](https://github.com/opal/opal) (Ruby → JavaScript compiler) can use
+> ruby-ll without modification. The Opal compatibility work originated in
+> plurimath/ruby-ll; this fork carries it forward as a direct fork of
+> upstream.**
+
+## Opal compatibility
+
+Upstream ruby-ll uses the `libll` C extension for its parser driver
+(`LL::Driver` / `LL::DriverConfig`), which cannot be loaded under Opal.
+This fork adds pure-Ruby implementations at
+[`ext/pureruby/ll/native/`](ext/pureruby/ll/native/) and an Opal-aware
+conditional in [`lib/ll/setup.rb`](lib/ll/setup.rb):
+
+```ruby
+if RUBY_PLATFORM == 'opal'
+  require 'll/native/driver'                              # pure-Ruby, used under Opal
+  require 'll/native/driver_config'
+elsif ENV['RUBYLL_PURERUBY']
+  require_relative '../../ext/pureruby/ll/native/driver'  # opt-in pure-Ruby on CRuby
+  require_relative '../../ext/pureruby/ll/native/driver_config'
+else
+  require 'libll'                                         # C extension, upstream default
+end
+```
+
+Under CRuby/JRuby this fork behaves identically to upstream. The pure-Ruby
+driver is only loaded when `RUBY_PLATFORM == 'opal'` or when `RUBYLL_PURERUBY`
+is set.
+
+### Setup
+
+#### In a Gemfile
+
+```ruby
+gem "ruby-ll", github: "lutaml/opal-ruby-ll", branch: "main"
+```
+
+#### In an Opal build
+
+Add `ext/pureruby/` to Opal's load path so the `require 'll/native/driver'`
+resolves to the pure-Ruby implementation:
+
+```bash
+bundle exec opal --esm \
+  -Ivendor/ruby-ll/ext/pureruby/ \
+  -rll/setup \
+  -e '#'
+```
+
+If the gem is installed by Bundler (not vendored as a submodule), Opal will
+find `ll/native/driver` on the default gem load path — no extra `-I` flag
+needed. The `-Ivendor/ruby-ll/ext/pureruby/` form is for projects that
+vendor the gem as a git submodule (e.g. at `vendor/ruby-ll/`).
+
+### Why this fork exists
+
+[opal-oga](https://github.com/lutaml/opal-oga) — and any other Ruby project
+that uses ruby-ll under Opal — needs ruby-ll to load without its C extension.
+This fork provides that path. Oga is the primary consumer (its XML, XPath and
+CSS parsers all subclass `LL::Driver`).
+
+### Maintenance
+
+This fork is a direct fork of `YorickPeterse/ruby-ll` and tracks `main`
+there.
+
+The Opal compatibility commits on top of upstream originated in
+`plurimath/ruby-ll`; they have been carried forward so this fork can be
+maintained independently of plurimath's versioning.
+
+---
+
 ruby-ll is a high performance LL(1) table based parser generator for Ruby. The
 parser driver is written in C/Java to ensure good runtime performance, the
 compiler is written entirely in Ruby.
